@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"gitlab.com/real-cis/cc/betterkey/internal/common"
+	"gitlab.com/real-cis/cc/betterkey/internal/crypto"
 	"gitlab.com/real-cis/cc/betterkey/internal/web/cert"
 	"gitlab.com/real-cis/cc/betterkey/providers/dns"
 	"gitlab.com/real-cis/cc/betterkey/providers/journal"
@@ -40,7 +41,8 @@ func NewKeyServer(config *common.ClusterConfig, kvStore common.KeyStore,
 	var tlsConfig *tls.Config
 	if len(config.AcmeDnsToken) == 0 {
 		slog.Info("acme DNS token is not configured, using node tls config for server.")
-		tlsConfig = nodeTlsConfig
+		tlsConfig = nodeTlsConfig.Clone()
+		tlsConfig.VerifyPeerCertificate = nil
 	} else {
 		slog.Info("use acme for server")
 		provider := dns.NewProvider(config.AcmeDnsToken)
@@ -57,6 +59,7 @@ func NewKeyServer(config *common.ClusterConfig, kvStore common.KeyStore,
 		certMagic := acmeConfig.Setup()
 		tlsConfig = certMagic.TLSConfig()
 	}
+	tlsConfig = crypto.HardenTLS(tlsConfig, crypto.PublicGroups)
 
 	server := &http.Server{
 		Addr:      ":" + strconv.Itoa(config.ServerPort),

@@ -26,6 +26,7 @@ type AcmeConfig struct {
 
 func (a *AcmeConfig) Setup() *certmagic.Config {
 	certmagic.Default.Storage = NewCertStorage(a.KVStore, a.NodeId)
+	certmagic.Default.KeySource = certmagic.StandardKeyGenerator{KeyType: certmagic.P384}
 	certmagic.DefaultACME.CA = a.AcmeProvider
 	certmagic.DefaultACME.Email = a.AcmeOwner
 	certmagic.DefaultACME.Agreed = true

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"gitlab.com/real-cis/cc/betterkey/internal/common"
+	"gitlab.com/real-cis/cc/betterkey/internal/crypto"
 )
 
 // Mock implementations
@@ -264,7 +265,8 @@ func TestHTTPServerTLSConfiguration(t *testing.T) {
 			checkTLS: func(t *testing.T, tlsConfig *tls.Config) {
 				assert.NotNil(t, tlsConfig)
 				assert.True(t, tlsConfig.InsecureSkipVerify)
-				assert.Equal(t, uint16(tls.VersionTLS12), tlsConfig.MinVersion)
+				assert.Equal(t, uint16(tls.VersionTLS13), tlsConfig.MinVersion)
+				assert.Equal(t, crypto.PublicGroups, tlsConfig.CurvePreferences)
 			},
 		},
 	}

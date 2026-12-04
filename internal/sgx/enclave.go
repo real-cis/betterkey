@@ -6,7 +6,6 @@ package sgx
 import (
 	"bytes"
 	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -44,11 +43,10 @@ type MasterKeyStore struct {
 }
 
 type SGXTlsConfig struct {
-	enclaveConfig  *common.EnclaveConfig
-	reportVerifier *func(report attestation.Report) error
-	certVerifer    *func(rawCerts [][]byte, verifiedChains [][]*x509.Certificate) error
-	privateKey     *ecdsa.PrivateKey
-	certificate    []byte
+	enclaveConfig *common.EnclaveConfig
+	certVerifer   *func(rawCerts [][]byte, verifiedChains [][]*x509.Certificate) error
+	privateKey    *ecdsa.PrivateKey
+	certificate   []byte
 }
 
 type AutoTlsConfig struct {
@@ -89,7 +87,7 @@ func NewNodeTlsConfig(CN string, enclaveConfig *common.EnclaveConfig) (common.No
 		return nil, err
 	}
 
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	priv, err := crypto.P384()
 	if err != nil {
 		return nil, err
 	}
@@ -111,10 +109,6 @@ func NewNodeTlsConfig(CN string, enclaveConfig *common.EnclaveConfig) (common.No
 		if err != nil {
 			return nil, err
 		}
-		reportVerifier := func(report attestation.Report) error {
-			return VerifyReport(report, enclaveConfig)
-		}
-
 		certVerifier := func(rawCerts [][]byte, verifiedChains [][]*x509.Certificate) error {
 			// parse certificate
 			if len(rawCerts) <= 0 {
@@ -156,11 +150,10 @@ func NewNodeTlsConfig(CN string, enclaveConfig *common.EnclaveConfig) (common.No
 		}
 
 		var cfg common.NodeTLSConfig = &SGXTlsConfig{
-			enclaveConfig:  enclaveConfig,
-			privateKey:     priv,
-			certificate:    cert,
-			certVerifer:    &certVerifier,
-			reportVerifier: &reportVerifier,
+			enclaveConfig: enclaveConfig,
+			privateKey:    priv,
+			certificate:   cert,
+			certVerifer:   &certVerifier,
 		}
 		return cfg, nil
 	} else {
@@ -168,14 +161,14 @@ func NewNodeTlsConfig(CN string, enclaveConfig *common.EnclaveConfig) (common.No
 		if err != nil {
 			return nil, err
 		}
-		nopCfg := &tls.Config{
+		nopCfg := crypto.HardenTLS(&tls.Config{
 			InsecureSkipVerify: true,
 			Certificates: []tls.Certificate{
 				{
 					Certificate: [][]byte{cert},
 					PrivateKey:  priv,
 				},
-			}}
+			}}, crypto.PQGroups)
 		var cfg common.NodeTLSConfig = &AutoTlsConfig{
 			tlsConfig: nopCfg,
 		}
@@ -183,32 +176,28 @@ func NewNodeTlsConfig(CN string, enclaveConfig *common.EnclaveConfig) (common.No
 	}
 }
 
-func (n *SGXTlsConfig) ServerTlsConfig() *tls.Config {
-	tlsCfg := enclave.CreateAttestationClientTLSConfig(*n.reportVerifier)
-	tlsCfg.InsecureSkipVerify = true
-	tlsCfg.ClientAuth = tls.RequestClientCert
-	tlsCfg.VerifyPeerCertificate = *n.certVerifer
-	tlsCfg.Certificates = []tls.Certificate{
-		{
-			Certificate: [][]byte{n.certificate},
-			PrivateKey:  n.privateKey,
+// baseTlsConfig: peer identity is checked by certVerifer via the embedded report, not a CA chain.
+func (n *SGXTlsConfig) baseTlsConfig() *tls.Config {
+	return crypto.HardenTLS(&tls.Config{
+		InsecureSkipVerify:    true,
+		VerifyPeerCertificate: *n.certVerifer,
+		Certificates: []tls.Certificate{
+			{
+				Certificate: [][]byte{n.certificate},
+				PrivateKey:  n.privateKey,
+			},
 		},
-	}
+	}, crypto.PQGroups)
+}
 
+func (n *SGXTlsConfig) ServerTlsConfig() *tls.Config {
+	tlsCfg := n.baseTlsConfig()
+	tlsCfg.ClientAuth = tls.RequireAnyClientCert
 	return tlsCfg
 }
 
 func (n *SGXTlsConfig) ClientTlsConfig() *tls.Config {
-	tlsCfg := enclave.CreateAttestationClientTLSConfig(*n.reportVerifier)
-	tlsCfg.InsecureSkipVerify = true
-	tlsCfg.Certificates = []tls.Certificate{
-		{
-			Certificate: [][]byte{n.certificate},
-			PrivateKey:  n.privateKey,
-		},
-	}
-
-	return tlsCfg
+	return n.baseTlsConfig()
 }
 
 func VerifyReport(report attestation.Report, config *common.EnclaveConfig) error {
