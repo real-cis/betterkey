@@ -53,18 +53,6 @@ type SGXQuote struct {
 	SignedQuote string `json:"signedQuote"`
 }
 
-type SigningRequest struct {
-	Id       string            `json:"id"`
-	Ctx      Context           `json:"context"`
-	Mrtd     string            `json:"mrtd"`     // base64
-	Messages map[string]string `json:"messages"` // messageId -> base64-encoded message
-}
-
-type SigningResponse struct {
-	Signatures map[string]string `json:"signatures"` // messageId -> base64-encoded signature
-	PublicKey  string            `json:"publicKey"`  // base64
-}
-
 type TdxSealRequest struct {
 	Id      string `json:"id"`
 	Mrtd    string `json:"mrtd"`    // measurement of TD, base64

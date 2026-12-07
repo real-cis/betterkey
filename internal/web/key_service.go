@@ -25,7 +25,6 @@ type KeyGenService interface {
 	DeriveHKDF(id string, data []byte, context api.Context) (string, error)
 	DeriveX25519(id string, data []byte, context api.Context) (*crypto.KeyPair, error)
 	DeriveECDSA(id string, data []byte, context api.Context, curve elliptic.Curve, length int) (*crypto.KeyPair, error)
-	SignWithECDSA(req api.SigningRequest) (*api.SigningResponse, error)
 	CreateRSA(id string) (*crypto.KeyPair, error)
 	RemoveRSA(id string) error
 	TDXSeal(req api.TdxSealRequest) (*api.TdxSealResponse, error)
@@ -81,40 +80,6 @@ func (v *VaultKeyService) DeriveECDSA(id string, data []byte, context api.Contex
 		return nil, err
 	}
 	return pemencodeECKeyPair(privateKey)
-}
-
-func (v *VaultKeyService) SignWithECDSA(req api.SigningRequest) (*api.SigningResponse, error) {
-	mrtd, err := base64.StdEncoding.DecodeString(req.Mrtd)
-	if err != nil {
-		return nil, err
-	}
-	key, err := v.deriveHKDF(req.Id, mrtd, req.Ctx)
-	if err != nil {
-		return nil, err
-	}
-	privateKey, err := crypto.ECDSA(key, elliptic.P256())
-	if err != nil {
-		return nil, err
-	}
-	signatures := make(map[string]string)
-	for msgId, msgBase64 := range req.Messages {
-		message, err := base64.StdEncoding.DecodeString(msgBase64)
-		if err != nil {
-			return nil, err
-		}
-
-		signed, err := crypto.ECDSASign(privateKey, message)
-		if err != nil {
-			return nil, err
-		}
-		signatures[msgId] = base64.StdEncoding.EncodeToString(signed)
-	}
-
-	keyPair, err := pemencodeECKeyPair(privateKey)
-	if err != nil {
-		return nil, err
-	}
-	return &api.SigningResponse{Signatures: signatures, PublicKey: keyPair.Public}, nil
 }
 
 func (v *VaultKeyService) CreateRSA(id string) (*crypto.KeyPair, error) {

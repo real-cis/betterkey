@@ -33,9 +33,7 @@ func (a *AcmeConfig) Setup() *certmagic.Config {
 	certmagic.DefaultACME.DisableHTTPChallenge = true
 	certmagic.DefaultACME.DisableTLSALPNChallenge = true
 	certmagic.DefaultACME.DNS01Solver = &certmagic.DNS01Solver{
-		DNSManager: certmagic.DNSManager{
-			DNSProvider: a.DnsProvider,
-		},
+		DNSProvider: a.DnsProvider,
 	}
 
 	cm := certmagic.NewDefault()
